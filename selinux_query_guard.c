@@ -5,47 +5,37 @@
 #include <linux/kallsyms.h>
 
 KPM_NAME("logkiller_414");
-KPM_VERSION("5.0.0");
+KPM_VERSION("6.0.0");
 KPM_AUTHOR("custom");
-KPM_DESCRIPTION("Safe RW-only kernel log disabler for Linux 4.14");
+KPM_DESCRIPTION("Safe function-call log disabler for Linux 4.14");
 
-static void set_logs_enabled(int enable)
-{
-    // console_loglevel лежит в обычной RW-секции (.data), запись 100% безопасна
-    int *console_loglevel = (int *)kallsyms_lookup_name("console_loglevel");
-    if (console_loglevel) {
-        *console_loglevel = enable ? 7 : 0;
-    }
-
-    // tracing_on также лежит в RW-секции (.data)
-    int *tracing_on = (int *)kallsyms_lookup_name("tracing_on");
-    if (tracing_on) {
-        *tracing_on = enable ? 1 : 0;
-    }
-}
+typedef void (*void_fn_t)(void);
 
 static long logkiller_init(const char *args, const char *event, void *__user reserved)
 {
-    set_logs_enabled(0);
-    return 0;
-}
-
-static long logkiller_control0(const char *args, char *__user out_msg, int outlen)
-{
-    if (args && args[0] == '1') {
-        set_logs_enabled(1);
-    } else {
-        set_logs_enabled(0);
+    // Вызываем штатную функцию ядра console_silent() вместо прямой записи в память
+    void_fn_t fn_console_silent = (void_fn_t)kallsyms_lookup_name("console_silent");
+    if (fn_console_silent) {
+        fn_console_silent();
     }
+
+    // Вызываем штатную функцию ядра tracing_off()
+    void_fn_t fn_tracing_off = (void_fn_t)kallsyms_lookup_name("tracing_off");
+    if (fn_tracing_off) {
+        fn_tracing_off();
+    }
+
     return 0;
 }
 
 static long logkiller_exit(void *__user reserved)
 {
-    set_logs_enabled(1);
+    void_fn_t fn_console_verbose = (void_fn_t)kallsyms_lookup_name("console_verbose");
+    if (fn_console_verbose) {
+        fn_console_verbose();
+    }
     return 0;
 }
 
 KPM_INIT(logkiller_init);
-KPM_CTL0(logkiller_control0);
 KPM_EXIT(logkiller_exit);
