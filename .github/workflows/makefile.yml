@@ -1,7 +1,7 @@
 name: Build KPM Module
 
 on:
-  workflow_dispatch: # Позволяет запускать сборку вручную
+  workflow_dispatch:
   push:
     branches: [ main, master ]
     paths:
@@ -17,26 +17,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          submodules: 'recursive' # Важно, если KernelPatch подключен как сабмодуль
+          submodules: 'recursive'
 
-      - name: Install cross-compiler dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y gcc-aarch64-linux-gnu
+      - name: Install bare-metal ARM toolchain
+        uses: lawkai-vivo/aarch64-none-elf-gcc-action@v1
+        with:
+          release: "14.2.Rel1"
 
-      - name: Clone KernelPatch (если он не сабмодуль)
+      - name: Clone KernelPatch (if not a submodule)
         run: |
-          # Если KernelPatch не добавлен как сабмодуль, клонируем его
           if [ ! -d "KernelPatch" ]; then
             git clone https://github.com/bmax121/KernelPatch.git
           fi
 
       - name: Build the KPM module
         run: |
-          # Переходим в директорию модуля и запускаем сборку
           cd kpms/selinux-query-guard
-          make TARGET_COMPILE=aarch64-linux-gnu-
-        # Если структура папок другая, скорректируйте путь cd
+          make TARGET_COMPILE=aarch64-none-elf-
 
       - name: Upload KPM artifact
         uses: actions/upload-artifact@v4
