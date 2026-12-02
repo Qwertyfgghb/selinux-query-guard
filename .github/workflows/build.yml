@@ -48,6 +48,6 @@ jobs:
       - name: Upload KPM artifact
         uses: actions/upload-artifact@v4
         with:
-          name: selinux_query_guard
+          name: logkiller_414
           path: ${{ runner.temp }}/KernelPatch/kpms/selinux-query-guard/**/*.kpm
           if-no-files-found: error
