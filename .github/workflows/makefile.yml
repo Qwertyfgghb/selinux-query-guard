@@ -1,27 +1,45 @@
-name: Makefile CI
+name: Build KPM Module
 
 on:
+  workflow_dispatch: # Позволяет запускать сборку вручную
   push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
+    branches: [ main, master ]
+    paths:
+      - '**.c'
+      - '**.h'
+      - 'Makefile'
+      - '.github/workflows/build.yml'
 
 jobs:
   build:
-
     runs-on: ubuntu-latest
-
     steps:
-    - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive' # Важно, если KernelPatch подключен как сабмодуль
 
-    - name: configure
-      run: ./configure
+      - name: Install cross-compiler dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-aarch64-linux-gnu
 
-    - name: Install dependencies
-      run: make
+      - name: Clone KernelPatch (если он не сабмодуль)
+        run: |
+          # Если KernelPatch не добавлен как сабмодуль, клонируем его
+          if [ ! -d "KernelPatch" ]; then
+            git clone https://github.com/bmax121/KernelPatch.git
+          fi
 
-    - name: Run check
-      run: make check
+      - name: Build the KPM module
+        run: |
+          # Переходим в директорию модуля и запускаем сборку
+          cd kpms/selinux-query-guard
+          make TARGET_COMPILE=aarch64-linux-gnu-
+        # Если структура папок другая, скорректируйте путь cd
 
-    - name: Run distcheck
-      run: make distcheck
+      - name: Upload KPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: selinux_query_guard
+          path: kpms/selinux-query-guard/*.kpm
