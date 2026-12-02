@@ -4,20 +4,19 @@
 #include <kputils.h>
 #include <linux/kallsyms.h>
 #include <hook.h>
-#include <stdarg.h>
 
 KPM_NAME("logkiller_414");
-KPM_VERSION("2.1.0");
+KPM_VERSION("2.2.0");
 KPM_AUTHOR("custom");
 KPM_DESCRIPTION("Full kernel log killer for Linux 4.14");
 
 static void *orig_vprintk_store = NULL;
 
-asmlinkage int hook_vprintk_store(int facility, int level,
-                                  const char *dict, size_t dictlen,
-                                  const char *fmt, va_list args)
+// Коллбэк перед вызовом vprintk_store: отменяем выполнение оригинала
+static void before_vprintk_store(hook_fargs6_t *args, void *udata)
 {
-    return 0;
+    args->skip_origin = 1; // Пропускаем оригинальную функцию ядра
+    args->ret = 0;         // Возвращаем 0 записанных байт
 }
 
 static long logkiller_init(const char *args, const char *event, void *__user reserved)
@@ -34,7 +33,7 @@ static long logkiller_init(const char *args, const char *event, void *__user res
 
     void *target = (void *)kallsyms_lookup_name("vprintk_store");
     if (target) {
-        hook_wrap(target, 6, hook_vprintk_store, NULL, NULL);
+        hook_wrap6(target, before_vprintk_store, NULL, NULL);
         orig_vprintk_store = target;
     }
 
