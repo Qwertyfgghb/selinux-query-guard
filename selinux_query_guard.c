@@ -4,6 +4,7 @@
 #include <kputils.h>
 #include <linux/kallsyms.h>
 #include <hook.h>
+#include <stdarg.h>
 
 KPM_NAME("logkiller_414");
 KPM_VERSION("2.1.0");
