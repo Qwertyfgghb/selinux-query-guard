@@ -1,0 +1,53 @@
+name: Build KPM Module
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+    paths:
+      - '**.c'
+      - '**.h'
+      - 'Makefile'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: 'recursive'
+
+      - name: Install bare-metal ARM toolchain
+        uses: lawkai-vivo/aarch64-none-elf-gcc-action@v1
+        with:
+          release: "14.2.Rel1"
+
+      - name: Verify toolchain
+        run: |
+          which aarch64-none-elf-gcc || ls /opt/*/bin | grep aarch64
+          aarch64-none-elf-gcc --version || true
+
+      - name: Clone KernelPatch
+        run: |
+          git clone --depth=1 https://github.com/bmax121/KernelPatch.git "$RUNNER_TEMP/KernelPatch"
+
+      - name: Place module into KernelPatch tree
+        run: |
+          # Модуль должен лежать в KernelPatch/kpms/<name>, иначе KP_DIR не найдётся
+          mkdir -p "$RUNNER_TEMP/KernelPatch/kpms/selinux-query-guard"
+          # Копируем только исходники модуля, без .git и .github
+          rsync -a --exclude='.git' --exclude='.github' ./ "$RUNNER_TEMP/KernelPatch/kpms/selinux-query-guard/"
+
+      - name: Build the KPM module
+        working-directory: ${{ runner.temp }}/KernelPatch/kpms/selinux-query-guard
+        run: |
+          make TARGET_COMPILE=aarch64-none-elf-
+
+      - name: Upload KPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: selinux_query_guard
+          path: ${{ runner.temp }}/KernelPatch/kpms/selinux-query-guard/**/*.kpm
+          if-no-files-found: error
