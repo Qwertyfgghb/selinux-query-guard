@@ -3,71 +3,65 @@
 #include <linux/printk.h>
 #include <kputils.h>
 #include <linux/kallsyms.h>
-#include <hook.h>
 
 KPM_NAME("logkiller_414");
-KPM_VERSION("3.0.0");
+KPM_VERSION("4.0.0");
 KPM_AUTHOR("custom");
-KPM_DESCRIPTION("Safe kernel log killer for Linux 4.14 (Control: 1=ON, 0=OFF)");
+KPM_DESCRIPTION("Crash-free kernel log & trace disabler for Linux 4.14");
 
-static void *orig_vprintk_store = NULL;
-static volatile int killer_active = 1;
-
-static void before_vprintk_store(hook_fargs6_t *args, void *udata)
+static void set_logs_enabled(int enable)
 {
-    if (killer_active) {
-        args->skip_origin = 1;
-        args->ret = 0;
-    }
-}
-
-static void set_log_state(int disable)
-{
+    // 1. Уровень вывода логов ядра (0 = полная тишина, 7 = стандарт)
     int *console_loglevel = (int *)kallsyms_lookup_name("console_loglevel");
     if (console_loglevel) {
-        *console_loglevel = disable ? 0 : 7;
+        *console_loglevel = enable ? 7 : 0;
     }
 
+    // 2. Минимальный порог логов (разрешаем опускать до 0)
+    int *minimum_console_loglevel = (int *)kallsyms_lookup_name("minimum_console_loglevel");
+    if (minimum_console_loglevel) {
+        *minimum_console_loglevel = enable ? 1 : 0;
+    }
+
+    // 3. Полное отключение трассировки ядра (ftrace / debugfs tracing)
     int *tracing_on = (int *)kallsyms_lookup_name("tracing_on");
     if (tracing_on) {
-        *tracing_on = disable ? 0 : 1;
+        *tracing_on = enable ? 1 : 0;
+    }
+
+    // 4. Блокировка записи в /dev/kmsg из пространства пользователя (devkmsg_log: 2 = OFF, 1 = ON)
+    int *devkmsg_log = (int *)kallsyms_lookup_name("devkmsg_log");
+    if (devkmsg_log) {
+        *devkmsg_log = enable ? 1 : 2;
+    }
+
+    // 5. Отключение записи дампов при сбоях (kmsg_dump)
+    int *always_kmsg_dump = (int *)kallsyms_lookup_name("always_kmsg_dump");
+    if (always_kmsg_dump) {
+        *always_kmsg_dump = enable ? 1 : 0;
     }
 }
 
 static long logkiller_init(const char *args, const char *event, void *__user reserved)
 {
-    killer_active = 1;
-    set_log_state(1);
-
-    void *target = (void *)kallsyms_lookup_name("vprintk_store");
-    if (target) {
-        hook_err_t err = hook_wrap6(target, before_vprintk_store, NULL, NULL);
-        if (err == HOOK_NO_ERR) {
-            orig_vprintk_store = target;
-        }
-    }
-
+    set_logs_enabled(0);
     return 0;
 }
 
-// Управление через кнопку Control в APatch (введите "0" чтобы вернуть логи, "1" чтобы выключить)
 static long logkiller_control0(const char *args, char *__user out_msg, int outlen)
 {
-    if (args && args[0] == '0') {
-        killer_active = 0;
-        set_log_state(0);
+    if (args && args[0] == '1') {
+        set_logs_enabled(1); // Вернуть логи
     } else {
-        killer_active = 1;
-        set_log_state(1);
+        set_logs_enabled(0); // Отключить логи
     }
     return 0;
 }
 
 static long logkiller_exit(void *__user reserved)
 {
-    // Запрещаем выгрузку модуля на горячую (-1 = EPERM), чтобы избежать Kernel Panic
-    // Для отключения используйте Control -> "0" или перезагрузку
-    return -1;
+    set_logs_enabled(1);
+    return 0;
 }
 
 KPM_INIT(logkiller_init);
